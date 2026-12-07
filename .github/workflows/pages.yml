@@ -3,7 +3,7 @@ name: Publish site
 on:
   push:
     branches: [main]
-    paths: ['site*.zip', 'videos*.zip']
+    paths: ['site*.zip', 'videos*.zip', 'patch*.zip']
   workflow_dispatch:
 
 permissions:
@@ -25,9 +25,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Unpack the latest site and videos zips
+      - name: Unpack the latest site and videos zips, then newer patches
         run: |
           latest() { git log -1 --diff-filter=AM --name-only --pretty=format: -- "$1" | grep -v '^$' | head -1; }
+          ts() { git log -1 --format=%ct -- "$1"; }
           S=$(latest 'site*.zip'); V=$(latest 'videos*.zip')
           echo "site: $S | videos: $V"
           if [ -z "$S" ] || [ ! -f "$S" ]; then echo 'no site zip'; exit 1; fi
@@ -39,6 +40,9 @@ jobs:
             mv "$d"/* _site/
           fi
           if [ -n "$V" ] && [ -f "$V" ]; then unzip -q -o "$V" -d _site; fi
+          for P in $(git ls-files 'patch*.zip'); do
+            if [ "$(ts "$P")" -ge "$(ts "$S")" ]; then echo "applying $P"; unzip -q -o "$P" -d _site; else echo "skipping older $P"; fi
+          done
           touch _site/.nojekyll
           ls -la _site _site/vid _site/slides
       - uses: actions/configure-pages@v5
